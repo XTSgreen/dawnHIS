@@ -1,8 +1,61 @@
 # Dawn HIS
 
+[![CI](https://github.com/XTSgreen/dawnHIS/actions/workflows/ci.yml/badge.svg)](https://github.com/XTSgreen/dawnHIS/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB.svg)
+![Vue](https://img.shields.io/badge/Vue-3.5-42B883.svg)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791.svg)
+
 Dawn HIS 是面向医院信息科与开发者的开源 AI-Native 医院信息系统（HIS）内核，采用 [Apache License 2.0](LICENSE) 发布。项目以可审计、可回退、可离线交付为设计约束，提供从挂号、门诊、住院、医嘱、药房、医技、收费到科研、运营与安全审计的可运行参考实现。
 
 > 本仓库仅包含软件代码、部署编排与合成演示数据。软件定位、临床安全红线与上线验收责任见 [MEDICAL_DISCLAIMER.md](MEDICAL_DISCLAIMER.md)。
+
+## 界面预览
+
+### 门诊医生工作台与临床微插件沙箱
+
+![门诊医生与临床微插件](assets/screenshots/opd-plugin.png)
+
+### 自助挂号机（`hw_bridge_v1` 外设桥接）
+
+![自助挂号机](assets/screenshots/kiosk.png)
+
+<details>
+<summary>展开更多工作站截图（登录 / 药房 / 收费）</summary>
+
+#### 统一登录与分角色入口
+![统一登录](assets/screenshots/login.png)
+
+#### 药房处方审方与发药
+![药房工作台](assets/screenshots/pharmacy.png)
+
+#### 收费结算、医保对账与班次日结
+![收费工作台](assets/screenshots/cashier.png)
+
+</details>
+
+## 业务流转与架构
+
+```mermaid
+flowchart LR
+    Kiosk["自助挂号机 / 候诊大屏 / 取药大屏"] --> Edge["Nginx 统一入口"]
+    Client["10 角色临床与管理工作站 (Vue 3)"] --> Edge
+    Edge --> API["Django REST / FHIR R4"]
+    Edge --> RT["Uvicorn SSE 实时网关"]
+    API --> PG["PostgreSQL 17 (双时态 + Outbox + 审计链)"]
+    API --> Plugin["声明式微插件沙箱 (AI_HITL)"]
+    PG -. "LISTEN / NOTIFY" .-> Worker["dawn_worker (即时投影 + 仿真回收)"]
+    Worker --> RT
+```
+
+## 技术栈与运行规格
+
+| 维度 | 选型与实测指标 |
+| --- | --- |
+| 后端内核 | Python 3.13、Django 5.2、DRF、Gunicorn、Uvicorn、SimPy、PyJWT、cryptography |
+| 前端工作站 | Vue 3.5、TypeScript、Pinia、Element Plus（按需分包）、Vite 6 |
+| 存储与实时总线 | PostgreSQL 17 原生 `LISTEN/NOTIFY` + Outbox（**零 Redis / Kafka / Elasticsearch**） |
+| 轻量部署占用 | 6 容器全栈常驻内存约 **380 MiB**，支持单机 Docker 启动与医院内网断网交付 |
 
 ## 1. 项目定位
 
@@ -17,7 +70,7 @@ Dawn HIS 是面向医院信息科与开发者的开源 AI-Native 医院信息系
 - **PG 原生 `LISTEN/NOTIFY` 实时数据流**：通过 Outbox、Worker 与 Uvicorn ASGI 实时服务推送 SSE，无需 Redis 或 Kafka 等外部消息中间件；支持公共屏脱敏事件与断线补拉。
 - **AI-Native 安全护栏**：AI 节点遵循 `DecisionPort → SafetyGuard → ExecutionPort` 链路，支持 `MANUAL / RULE_ENGINE / AI_SHADOW / AI_HITL / AI_AUTO` 模式切换、熔断降级、人工确认与审计；高风险临床动作强制降级到人工在环。
 - **医生自然语言声明式安全微插件沙箱**：医生用自然语言提出需求，服务端仅生成 `micro_plugin_dsl_v1` 声明式 JSON（白名单标签、指标卡片、趋势表、提示条与候选草稿），经字段白名单、注入扫描、表达式白名单与 AST 深度限制校验后，在合成脱敏样例上试运行；不支持任意代码、SQL、网络或文件访问。
-- **统一本地外设桥协议 `hw_bridge_v1`**：面向读卡器、扫码枪、打印机与签名板等本机外设，约束回环监听、配对令牌、会话票据、请求幂等与统一动作集（`ping`、`device.list`、`printer.print`、`scanner.scan`、`card.read`、`pad.sign`）。
+- **统一本地外设桥协议 `hw_bridge_v1`**：面向读卡器、扫码枪、打印机、语音播报与 UKey 签名等本机外设，约束仅回环监听、Host/Origin 严校验、短时一次性配对令牌、请求幂等与统一动作集（`card.read_id`、`card.read_medicare`、`barcode.scan`、`printer.print_receipt`、`printer.print_label`、`tts.speak`、`ukey.sign`）。
 - **可插拔密码抽象**：`CryptoProvider` 按用途拆分 Token 签名、字段加密、摘要与密钥环；内置标准算法套件（HS256、Ed25519、AES-256-GCM、SHA-256），并提供国密 SM2/SM3/SM4 插件接口与可注册 SM2 驱动适配层。
 - **断网气隙与零 PII 复现**：`airgap_manifest_v1` 支持 base/app/ai_knowledge/model_weights 四轨差分包、Ed25519 签名、发布序号单调防降级、断电恢复与受控回退令牌；`dawn_repro_export` 可导出局部重编号、相对时间、字段白名单和泄露扫描阻断的 `repro_bundle_v1` 零 PII 复现包。
 - **互联互通与可插拔业务**：提供 FHIR R4 受控适配、HL7 v2.5.1 入站、SimPy 温启动数字孪生、科研队列与双人审批脱敏导出等工程组件。
