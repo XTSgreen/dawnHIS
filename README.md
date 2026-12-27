@@ -2,7 +2,7 @@
 
 Dawn HIS 是面向医院信息科与开发者的开源 AI-Native 医院信息系统（HIS）内核，采用 [Apache License 2.0](LICENSE) 发布。项目以可审计、可回退、可离线交付为设计约束，提供从挂号、门诊、住院、医嘱、药房、医技、收费到科研、运营与安全审计的可运行参考实现。
 
-> 本仓库仅包含软件代码、部署编排与合成演示数据，不含真实患者信息。软件定位、临床安全红线与上线验收责任见 [MEDICAL_DISCLAIMER.md](MEDICAL_DISCLAIMER.md)。
+> 本仓库仅包含软件代码、部署编排与合成演示数据。软件定位、临床安全红线与上线验收责任见 [MEDICAL_DISCLAIMER.md](MEDICAL_DISCLAIMER.md)。
 
 ## 1. 项目定位
 
