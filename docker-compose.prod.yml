@@ -1,0 +1,85 @@
+# ============================================================
+# Dawn HIS 生产医院覆盖配置
+# 叠加使用：docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# 说明：
+#   - 不启动外部模拟器 sim（生产环境接入真实 HIS/集成平台）
+#   - 启用 HTTPS（8443 对外 -> 容器 8443），TLS 证书通过挂载注入
+#   - 关闭演示模式与 DEBUG，密钥/口令必须由环境变量强制注入（缺省拒绝启动）
+#   - 初始化容器显式禁用演示模式并跳过演示种子数据
+#   - 提供只读文件系统加固（edge 网关已启用；api/worker 见注释说明）
+# ============================================================
+
+# 生产后端服务共用环境锚点：强制关闭调试/演示模式并注入全部生产密钥
+x-prod-backend-env: &prod-backend-env
+  DEBUG: "false"
+  DEMO_MODE: "false"
+  DAWN_DEMO_MODE: "false"
+  DAWN_DB_ENGINE: postgresql
+  SECRET_KEY: ${DJANGO_SECRET_KEY:?required}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?required}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+  RESEARCH_PSEUDO_SALT: ${RESEARCH_PSEUDO_SALT:?required}
+  DAWN_PATIENT_EMPI_PEPPER: ${DAWN_PATIENT_EMPI_PEPPER:?required}
+  DAWN_PATIENT_EMPI_ENCRYPTION_KEY: ${DAWN_PATIENT_EMPI_ENCRYPTION_KEY:?required}
+  DAWN_PATIENT_IDENTITY_PUBLIC_KEY: ${DAWN_PATIENT_IDENTITY_PUBLIC_KEY:-}
+  # 医保/退费外部渠道：生产强制注入 HMAC 密钥，可选真实网关基址
+  DAWN_BILLING_CHANNEL_SECRET: ${DAWN_BILLING_CHANNEL_SECRET:?required}
+  DAWN_BILLING_CHANNEL_BASE_URL: ${DAWN_BILLING_CHANNEL_BASE_URL:-}
+  # 生产环境显式覆盖外部系统地址，绝不继承开发编排中的模拟器默认地址
+  SIM_BASE_URL: ${SIM_BASE_URL:-http://lis-gateway:8090}
+  AI_DEFAULT_BASE_URL: ${AI_DEFAULT_BASE_URL:-http://ai-gateway:8080/v1}
+
+services:
+  # 生产环境不启动模拟器（只有显式 --profile never 才会拉起）
+  sim:
+    profiles: ["never"]
+
+  db:
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dawn_his}
+      POSTGRES_USER: ${POSTGRES_USER:-dawn}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+
+  init:
+    command: ["sh", "-c", "python manage.py migrate --noinput && if [ \"$$DAWN_DEMO_MODE\" = \"true\" ]; then python manage.py seed_hospital; else python manage.py dawn_bootstrap; fi"]
+    environment:
+      <<: *prod-backend-env
+      SKIP_DEMO_SEED: "1"
+      DAWN_ADMIN_USERNAME: ${DAWN_ADMIN_USERNAME:-sysadmin}
+      DAWN_ADMIN_PASSWORD: ${DAWN_ADMIN_PASSWORD:?required}
+
+  api:
+    environment:
+      <<: *prod-backend-env
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost}
+    mem_limit: 768m
+    # 只读文件系统加固提示：
+    #   建议将 api/worker 根文件系统挂为只读，并把以下目录以 tmpfs 挂载为可写：
+    #   read_only: true
+    #   tmpfs: [/tmp]
+    #   同时设置环境变量 PYTHONDONTWRITEBYTECODE=1 以避免生成 .pyc。
+
+  worker:
+    environment:
+      <<: *prod-backend-env
+    mem_limit: 768m
+
+  realtime:
+    environment:
+      <<: *prod-backend-env
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost}
+    mem_limit: 192m
+
+  edge:
+    ports: !override ["8443:8443"]
+    volumes: !override
+      - ./deploy/nginx/prod-ssl.conf:/etc/nginx/conf.d/default.conf:ro
+      # 医院 CA 签发的证书/私钥（宿主机路径，只读挂载）
+      - ${TLS_CERT_PATH:-/etc/nginx/certs/fullchain.pem}:/etc/nginx/certs/fullchain.pem:ro
+      - ${TLS_KEY_PATH:-/etc/nginx/certs/privkey.pem}:/etc/nginx/certs/privkey.pem:ro
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp

@@ -1,0 +1,82 @@
+Dawn HIS
+Copyright (c) 2026 Dawn HIS Open-Core Contributors
+
+This product is licensed under the Apache License, Version 2.0 (the "License");
+you may not use this product except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
+
+======================================================================
+Trademark Notice / 商标保留声明
+======================================================================
+
+The names "Dawn HIS", "DawnOS", and the associated logos and
+product identifiers are trademarks and/or service marks of their respective
+owners. These marks are NOT licensed under the Apache License, Version 2.0.
+Nothing in this License or in this NOTICE grants any permission to use such
+names, marks, logos, or product identifiers except as required for reasonable
+and customary use in describing the origin of the Work and reproducing the
+content of this NOTICE file. You may not use these marks to imply endorsement,
+official affiliation, certification, or commercial endorsement without prior
+written permission from the trademark owner.
+
+"DAWN HIS" 等名称、标识及产品识别信息属于其各自权利人所有，
+**不在 Apache License 2.0 的授权范围内**。任何分发、二次发行或商业扩展不得
+以这些商标宣称官方认证、官方合作或医院临床认证；仅允许为如实说明作品来源
+及复现本 NOTICE 内容而作合理、惯常的提及。
+
+======================================================================
+Third-Party Components / 核心第三方开源组件致谢
+======================================================================
+
+Dawn HIS Open-Core is built with and grateful for the following open-source
+components. Each component remains under its own license; this project does
+not relicense third-party code. Full license texts and notices are retained
+in the distribution package (see THIRD_PARTY_LICENSES when generated).
+
+Backend (Python, see backend/requirements.txt):
+- Django (BSD-3-Clause)
+- Django REST Framework (BSD-3-Clause)
+- drf-spectacular (BSD-3-Clause)
+- django-cors-headers (MIT)
+- psycopg / psycopg-binary (LGPL-3.0-only; dynamically imported, unmodified;
+  see license text and source availability notice in the distribution)
+- gunicorn (MIT)
+- uvicorn (BSD-3-Clause)
+- pydantic (MIT)
+- httpx (BSD-3-Clause)
+- PyJWT (MIT)
+- cryptography (Apache-2.0 OR BSD-3-Clause)
+- hl7apy (MIT)
+- pydicom (MIT)
+- simpy (MIT)
+- numpy (BSD-3-Clause; bundled components under 0BSD/MIT/Zlib/CC0)
+- pyarrow (Apache-2.0)
+- pytest (MIT, development/test)
+- pytest-django (BSD-3-Clause, development/test)
+
+Frontend (JavaScript/TypeScript, see frontend/package.json):
+- Vue (MIT)
+- Vue Router (MIT)
+- Pinia (MIT)
+- Element Plus and @element-plus/icons-vue (MIT)
+- axios (MIT)
+- Vite (MIT, development)
+- TypeScript (Apache-2.0, development)
+- @vitejs/plugin-vue (MIT, development)
+- vue-tsc (MIT, development)
+- @types/node (MIT, development)
+
+System/runtime software referenced by deployment guidance (separate products,
+not bundled in this source tree unless explicitly packaged):
+- PostgreSQL (PostgreSQL License)
+- openEuler / Debian GNU/Linux and related distributions under their own
+  licenses and trademarks.
+
+This NOTICE is informational and does not modify the Apache License, Version 2.0.

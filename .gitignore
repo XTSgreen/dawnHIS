@@ -1,0 +1,63 @@
+# ===== Dawn HIS 忽略清单 =====
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.sqlite3
+db.sqlite3
+
+# Node / 前端
+node_modules/
+frontend/dist/
+.pnpm-store/
+*.log
+
+# Django
+backend/staticfiles/
+backend/media/
+backend/collected_static/
+
+# 环境变量与密钥（严禁提交真实密钥）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets/
+secrets.*
+id_rsa
+id_ed25519
+
+# Docker / 数据
+pgdata/
+*.tar
+*.tar.gz
+offline-bundle/
+exported-images/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 本机大模型权重（严禁入库；仅忽略顶层 ML 模型目录，勿误伤 Django models/）
+*.gguf
+*.safetensors
+*.onnx
+/ml_models/

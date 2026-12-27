@@ -1,0 +1,90 @@
+"""患者挂号与床位资源路由：/api/v3/patient-resource/"""
+
+from django.urls import path
+
+from .views.bed_views import (
+    ActiveOccupancyView, AdmitToBedView, CancelRecallView, CreateRecallView, DischargePatientView,
+    OccupyBedView, OccupancyHistoryView, RecallAdmitView, ReleaseBedView, ReserveBedView, TransferBedView,
+)
+from .views.emergency_views import (
+    GreenChannelActivateView, GreenChannelApproveView, GreenChannelConsumeView, GreenChannelRequestView,
+    GreenChannelRevokeView, ReTriageView, TriageView,
+)
+from .views.empi_views import (
+    DemoCardTokenView, EncounterAttendingView, EncounterCloseView, EncounterCollectionView,
+    EncounterDetailView, EncounterStartView, MatchOrRegisterPatientView, PatientDetailView,
+)
+from .views.queue_views import (
+    AcceptTicketView, CallNextView, CheckInTicketView, CompleteTicketView, EnqueueTicketView,
+    RequeueTicketView, SkipTicketView,
+)
+from .views.scheduling_views import (
+    AvailableSlotsView, BookRegistrationView, CancelRegistrationView, HoldCollectionView, ScheduleCloseView,
+    ScheduleCollectionView, ScheduleDetailView, SlotCapacityView, SlotHoldView,
+)
+
+urlpatterns = [
+    path("identity/demo-card-token", DemoCardTokenView.as_view(), name="pr-demo-card-token"),
+    path("patients/match-or-register", MatchOrRegisterPatientView.as_view(), name="pr-patient-register"),
+    path("patients/match-or-register/", MatchOrRegisterPatientView.as_view()),
+    path("patients/register", MatchOrRegisterPatientView.as_view()),
+    path("patients/<str:patient_id>", PatientDetailView.as_view(), name="pr-patient-detail"),
+    path("patients/<str:patient_id>/", PatientDetailView.as_view()),
+    path("encounters", EncounterCollectionView.as_view(), name="pr-encounter-list"),
+    path("encounters/", EncounterCollectionView.as_view()),
+    path("encounters/<uuid:encounter_id>", EncounterDetailView.as_view(), name="pr-encounter-detail"),
+    path("encounters/<uuid:encounter_id>/", EncounterDetailView.as_view()),
+    path("encounters/<uuid:encounter_id>/close", EncounterCloseView.as_view(), name="pr-encounter-close"),
+    path("encounters/<uuid:encounter_id>/start", EncounterStartView.as_view(), name="pr-encounter-start"),
+    path("encounters/<uuid:encounter_id>/attending", EncounterAttendingView.as_view()),
+    path("encounters/<uuid:encounter_id>/bind-attending", EncounterAttendingView.as_view()),
+    path("encounters/<uuid:encounter_id>/triage", TriageView.as_view(), name="pr-encounter-triage"),
+    path("schedules", ScheduleCollectionView.as_view(), name="pr-schedule-list"),
+    path("schedules/", ScheduleCollectionView.as_view()),
+    path("schedules/<uuid:schedule_id>", ScheduleDetailView.as_view(), name="pr-schedule-detail"),
+    path("schedules/<uuid:schedule_id>/close", ScheduleCloseView.as_view(), name="pr-schedule-close"),
+    path("slots/available", AvailableSlotsView.as_view(), name="pr-slot-available"),
+    path("slots/available/", AvailableSlotsView.as_view()),
+    path("schedules/<uuid:schedule_id>/slots", AvailableSlotsView.as_view()),
+    path("slots/<uuid:slot_id>/capacity", SlotCapacityView.as_view(), name="pr-slot-capacity"),
+    path("slots/<uuid:slot_id>/hold", SlotHoldView.as_view(), name="pr-slot-hold"),
+    path("holds", HoldCollectionView.as_view(), name="pr-hold-list"),
+    path("holds/", HoldCollectionView.as_view()),
+    path("holds/<uuid:hold_id>/book", BookRegistrationView.as_view(), name="pr-hold-book"),
+    path("registrations", BookRegistrationView.as_view(), name="pr-registration-list"),
+    path("registrations/", BookRegistrationView.as_view()),
+    path("registrations/<uuid:registration_id>/cancel", CancelRegistrationView.as_view(), name="pr-registration-cancel"),
+    path("triage", TriageView.as_view(), name="pr-triage"),
+    path("triage/", TriageView.as_view()),
+    path("triage/<uuid:triage_id>/re-triage", ReTriageView.as_view(), name="pr-triage-retriage"),
+    path("green-channels", GreenChannelRequestView.as_view(), name="pr-green-request"),
+    path("green-channels/", GreenChannelRequestView.as_view()),
+    path("green-channels/<uuid:approval_id>/approve", GreenChannelApproveView.as_view(), name="pr-green-approve"),
+    path("green-channels/<uuid:approval_id>/activate", GreenChannelActivateView.as_view(), name="pr-green-activate"),
+    path("green-channels/<uuid:approval_id>/reject", GreenChannelApproveView.as_view()),
+    path("green-channel-grants/<uuid:grant_id>/consume", GreenChannelConsumeView.as_view(), name="pr-green-consume"),
+    path("green-channel-grants/<uuid:grant_id>/revoke", GreenChannelRevokeView.as_view(), name="pr-green-revoke"),
+    path("queue/tickets", EnqueueTicketView.as_view(), name="pr-queue-enqueue"),
+    path("queue/tickets/", EnqueueTicketView.as_view()),
+    path("queue/call-next", CallNextView.as_view(), name="pr-queue-call"),
+    path("queue/call-next/", CallNextView.as_view()),
+    path("queue/tickets/<uuid:ticket_id>/check-in", CheckInTicketView.as_view(), name="pr-queue-checkin"),
+    path("queue/tickets/<uuid:ticket_id>/accept", AcceptTicketView.as_view(), name="pr-queue-accept"),
+    path("queue/tickets/<uuid:ticket_id>/skip", SkipTicketView.as_view(), name="pr-queue-skip"),
+    path("queue/tickets/<uuid:ticket_id>/requeue", RequeueTicketView.as_view(), name="pr-queue-requeue"),
+    path("queue/tickets/<uuid:ticket_id>/complete", CompleteTicketView.as_view(), name="pr-queue-complete"),
+    path("occupancies/reserve", ReserveBedView.as_view(), name="pr-bed-reserve"),
+    path("beds/reserve", ReserveBedView.as_view()),
+    path("occupancies/admit", AdmitToBedView.as_view(), name="pr-bed-admit"),
+    path("beds/admit", AdmitToBedView.as_view()),
+    path("occupancies/<uuid:occupancy_id>/occupy", OccupyBedView.as_view(), name="pr-bed-occupy"),
+    path("occupancies/<uuid:occupancy_id>/release", ReleaseBedView.as_view(), name="pr-bed-release"),
+    path("occupancies/<uuid:occupancy_id>/transfer", TransferBedView.as_view(), name="pr-bed-transfer"),
+    path("occupancies/<uuid:occupancy_id>/discharge", DischargePatientView.as_view(), name="pr-bed-discharge"),
+    path("recalls", CreateRecallView.as_view(), name="pr-recall-list"),
+    path("recalls/", CreateRecallView.as_view()),
+    path("recalls/<uuid:recall_id>/admit", RecallAdmitView.as_view(), name="pr-recall-admit"),
+    path("recalls/<uuid:recall_id>/cancel", CancelRecallView.as_view(), name="pr-recall-cancel"),
+    path("active-occupancy", ActiveOccupancyView.as_view(), name="pr-active-occupancy"),
+    path("occupancy-history", OccupancyHistoryView.as_view(), name="pr-occupancy-history"),
+]

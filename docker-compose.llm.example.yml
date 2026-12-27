@@ -1,0 +1,88 @@
+# ============================================================
+# Dawn HIS 医院内网接入「自主微调开源大模型」参考配置
+# ------------------------------------------------------------
+# 本文件为【参考示例】，不随主栈默认启动！
+# 它是为医院在自有 GPU 服务器上【独立部署】微调后的开源医学大模型而准备，
+# 提供 OpenAI-Compatible 接口（/v1/chat/completions 等），供主栈 AI Runtime 调用。
+#
+# 典型部署拓扑：
+#   ┌─────────────────────────────────────────────────────────┐
+#   │  GPU 服务器（内网，如 10.20.0.10）                        │
+#   │    vLLM 容器  ->  0.0.0.0:8001  (OpenAI-Compatible)     │
+#   │    或 Ollama 容器 -> 0.0.0.0:11434                       │
+#   └─────────────────────────────────────────────────────────┘
+#           ▲
+#           │  主栈 .env 中设置：
+#           │    AI_DEFAULT_BASE_URL=http://10.20.0.10:8001/v1
+#           │    AI_DEFAULT_MODEL=dawn-med-14b-ft
+#           │    AI_DEFAULT_API_KEY=<自建网关的密钥>
+#           └──────────────────────────────────────────────────
+#
+# 启动（在 GPU 服务器上）：
+#   docker compose -f docker-compose.llm.example.yml up -d vllm
+# 或使用 Ollama：
+#   docker compose -f docker-compose.llm.example.yml --profile ollama up -d ollama
+# ============================================================
+
+services:
+  # ---------- vLLM：高性能 OpenAI-Compatible 推理服务 ----------
+  vllm:
+    image: vllm/vllm-openai:latest
+    # 视 GPU 显存调整张量并行度与显存占用
+    command:
+      - --model
+      - dawn-med-14b-ft
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8001"
+      - --tensor-parallel-size
+      - "1"
+      - --gpu-memory-utilization
+      - "0.90"
+      # 若显存不足，可开启量化（示例为 FP8，按需替换）
+      # - --quantization
+      # - fp8
+    ports:
+      - "8001:8001"
+    volumes:
+      # 将医院微调后的模型权重目录挂载进容器（模型名与 --model 一致）
+      - ${LLM_MODEL_DIR:-./models}:/models
+    environment:
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    # 健康检查：OpenAI 兼容 /v1/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/v1/models', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ---------- Ollama：轻量级 OpenAI-Compatible 推理服务（可选） ----------
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    # 部署后执行：docker exec -it <container> ollama pull dawn-med-14b-ft
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  ollama:

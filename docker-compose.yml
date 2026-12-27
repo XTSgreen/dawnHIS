@@ -1,0 +1,152 @@
+# ============================================================
+# Dawn HIS 本地开发/演示编排
+# 一键启动：docker compose up -d --build
+# 访问地址：http://localhost:8080（edge 统一入口，无自签名证书阻碍）
+# ============================================================
+
+name: dawn-his
+
+# 后端服务共用的环境变量（可被 .env 覆盖）
+x-backend-env: &backend-env
+  DJANGO_SETTINGS_MODULE: dawn_his.settings
+  SECRET_KEY: ${SECRET_KEY:-dev-only-insecure-secret-change-me}
+  DEBUG: ${DEBUG:-false}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,api,edge}
+  DEMO_MODE: ${DEMO_MODE:-true}
+  DAWN_DEMO_MODE: ${DAWN_DEMO_MODE:-true}
+  DAWN_DB_ENGINE: ${DAWN_DB_ENGINE:-postgresql}
+  # 数据库连接（优先 DATABASE_URL，其次 POSTGRES_*）
+  DATABASE_URL: postgres://${POSTGRES_USER:-dawn}:${POSTGRES_PASSWORD:-dawn_dev_pw}@db:5432/${POSTGRES_DB:-dawn_his}
+  POSTGRES_DB: ${POSTGRES_DB:-dawn_his}
+  POSTGRES_USER: ${POSTGRES_USER:-dawn}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dawn_dev_pw}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  # JWT
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-insecure-jwt-secret-change-me}
+  JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+  # 患者主索引 EMPI（演示模式留空时按 SECRET_KEY 派生；生产由 prod 覆盖强制注入）
+  DAWN_PATIENT_EMPI_PEPPER: ${DAWN_PATIENT_EMPI_PEPPER:-}
+  DAWN_PATIENT_EMPI_ENCRYPTION_KEY: ${DAWN_PATIENT_EMPI_ENCRYPTION_KEY:-}
+  DAWN_PATIENT_IDENTITY_PUBLIC_KEY: ${DAWN_PATIENT_IDENTITY_PUBLIC_KEY:-}
+  # 外部模拟器
+  SIM_BASE_URL: ${SIM_BASE_URL:-http://sim:8090}
+  # 本地微调大模型（OpenAI-Compatible）
+  AI_DEFAULT_BASE_URL: ${AI_DEFAULT_BASE_URL:-http://sim:8090/v1}
+  AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-dawn-med-14b-ft}
+  AI_DEFAULT_API_KEY: ${AI_DEFAULT_API_KEY:-local-demo-key}
+  AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-8000}
+  # 科研假名化盐值
+  RESEARCH_PSEUDO_SALT: ${RESEARCH_PSEUDO_SALT:-change-me-research-salt}
+  # 医保/退费外部渠道（生产叠加 docker-compose.prod.yml 时强制要求密钥）
+  DAWN_BILLING_CHANNEL_SECRET: ${DAWN_BILLING_CHANNEL_SECRET:-}
+  DAWN_BILLING_CHANNEL_BASE_URL: ${DAWN_BILLING_CHANNEL_BASE_URL:-}
+
+services:
+  # ---------- PostgreSQL 17（开启 track_commit_timestamp，供双时态/事件溯源使用） ----------
+  db:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "track_commit_timestamp=on"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dawn_his}
+      POSTGRES_USER: ${POSTGRES_USER:-dawn}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dawn_dev_pw}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # ---------- 外部系统模拟器（HL7/FHIR/DICOM/医嘱/计费 + OpenAI-Compatible 大模型模拟） ----------
+  sim:
+    build: ./simulator
+    environment:
+      PORT: "8090"
+      SIM_BASE_URL: http://sim:8090
+    expose:
+      - "8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # ---------- 初始化（一次性迁移容器；后续由模块 01 扩展生产初始化校验） ----------
+  init:
+    build: ./backend
+    restart: "no"
+    environment: *backend-env
+    command: ["sh", "-c", "python manage.py migrate --noinput && if [ \"$$DAWN_DEMO_MODE\" = \"true\" ]; then python manage.py seed_hospital; else python manage.py dawn_bootstrap; fi"]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+
+  # ---------- API 服务（gunicorn WSGI） ----------
+  api:
+    build: ./backend
+    environment: *backend-env
+    command: ["gunicorn", "dawn_his.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "60", "--no-control-socket"]
+    expose:
+      - "8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v3/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # ---------- 后台 Worker（v3.1 PG NOTIFY 唤醒投影 + 独立 housekeeping 双环） ----------
+  # 高并发场景可将 worker 拆分为两个服务实例：
+  #   --mode=projector（仅投影）与 --mode=housekeeping（仅到期回收/仿真）
+  worker:
+    build: ./backend
+    environment: *backend-env
+    command: ["python", "manage.py", "dawn_worker", "--mode=all", "--interval=5", "--housekeeping-interval=15"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # ---------- 实时推送 SSE 引擎（PostgreSQL LISTEN/NOTIFY + Uvicorn ASGI，单 worker 轻量常驻） ----------
+  realtime:
+    build: ./backend
+    environment: *backend-env
+    command: ["uvicorn", "dawn_his.asgi:application", "--host", "0.0.0.0", "--port", "8001", "--workers", "1", "--timeout-keep-alive", "65"]
+    expose:
+      - "8001"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    mem_limit: 192m
+    restart: unless-stopped
+
+  # ---------- 边缘网关（Nginx 静态托管 Vue 前端 + 反向代理 /api /fhir /sim） ----------
+  edge:
+    build: ./frontend
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      realtime:
+        condition: service_started
+    mem_limit: 64m
+    restart: unless-stopped
+
+volumes:
+  pgdata:

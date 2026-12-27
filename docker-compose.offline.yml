@@ -1,0 +1,40 @@
+# ============================================================
+# Dawn HIS 医院内网无外网部署覆盖配置
+# 叠加使用：docker compose -f docker-compose.yml -f docker-compose.offline.yml up -d --no-build
+#
+# 前提：
+#   1. 先在联网环境执行 `make export-offline` 或 `bash scripts/export-offline-bundle.sh`
+#      生成离线交付包（镜像 tar 包 + 全部部署文件）。
+#   2. 在目标内网主机上执行 `docker load -i <镜像>.tar` 导入镜像，
+#      镜像 tag 与本文件中的 image 名称保持一致（见 scripts/export-offline-bundle.sh）。
+#   3. 使用 `--no-build` 与 `pull_policy: never` 确保完全不访问外网、不重新构建。
+# ============================================================
+
+services:
+  db:
+    image: dawn-his/db:17-alpine-offline
+    pull_policy: never
+
+  sim:
+    image: dawn-his/sim:offline
+    pull_policy: never
+
+  init:
+    image: dawn-his/backend:offline
+    pull_policy: never
+
+  api:
+    image: dawn-his/backend:offline
+    pull_policy: never
+
+  worker:
+    image: dawn-his/backend:offline
+    pull_policy: never
+
+  realtime:
+    image: dawn-his/backend:offline
+    pull_policy: never
+
+  edge:
+    image: dawn-his/frontend:offline
+    pull_policy: never
